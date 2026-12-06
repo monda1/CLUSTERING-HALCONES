@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Explorador de rapaces de Iowa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#e9efec;--panel:#fff;--ink:#10242b;--mute:#4f636a;--line:#cfdcd7;--acc:#c01c3c;--ss:#0b7a62;--ch:#b45309;--rt:#4338ca;--onc:#fff;--soft:#f3f7f5}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b171c;--panel:#12252c;--ink:#e7f0ed;--mute:#9db4ad;--line:#223a42;--acc:#ff7a90;--ss:#34d3a6;--ch:#f5a524;--rt:#9aa1ff;--onc:#0b1418;--soft:#0f1f25}}
+:root[data-theme="dark"]{--bg:#0b171c;--panel:#12252c;--ink:#e7f0ed;--mute:#9db4ad;--line:#223a42;--acc:#ff7a90;--ss:#34d3a6;--ch:#f5a524;--rt:#9aa1ff;--onc:#0b1418;--soft:#0f1f25}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 'Manrope',system-ui,'Segoe UI',Arial,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.shell{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+.nav{position:sticky;top:0;height:100vh;padding:24px 14px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;overflow-y:auto}
+.nav h1{font-size:19px;line-height:1.2;margin:0 8px 2px;font-weight:800}
+.nav p{margin:0 8px 16px;font-size:13.5px;color:var(--mute)}
+.nav a{display:block;padding:10px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.nav a:hover{background:var(--soft)}
+.nav a[aria-current="page"]{background:var(--ink);color:var(--bg)}
+.nav .th{margin-top:auto;padding:9px 12px;border:1.5px solid var(--line);background:transparent;border-radius:8px;font-weight:600;font-size:14px}
+.main{padding:30px 34px 60px;max-width:1040px;width:100%}
+h2{margin:0 0 4px;font-size:clamp(24px,3vw,32px);line-height:1.15;font-weight:800}
+.lead{margin:0 0 22px;color:var(--mute);max-width:46em}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+.card h3{margin:0 0 8px;font-size:17px;font-weight:800}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.kp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.kp small{display:block;font-weight:800;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.kp b{display:block;font-size:40px;line-height:1.1;font-weight:800;margin-top:2px}
+.kp.big{background:var(--ink);color:var(--bg)}.kp.big small{color:var(--bg);opacity:.75}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.pills button,.chip{padding:7px 16px;border:1.5px solid var(--line);background:var(--panel);border-radius:999px;font-weight:600;font-size:15px}
+.pills button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:8px}.chip i{width:12px;height:12px;border-radius:50%}
+.chip[aria-pressed="false"]{opacity:.45}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
+.tile{background:var(--soft);border-radius:8px;padding:10px 12px}.tile small{display:block;color:var(--mute);font-size:13px}.tile b{font-size:19px}
+.hint{min-height:26px;margin:8px 0 0;font-weight:600;font-size:15px}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--ink);font:600 12.5px 'Manrope',system-ui,sans-serif}
+.ax{stroke:var(--line)}.gl{stroke:var(--line);stroke-dasharray:3 4}
+[data-t]{cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);padding:6px 10px 8px 0;border-bottom:2px solid var(--ink)}
+td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);font-weight:600}
+.heat td,.heat th{text-align:center;padding:10px 6px}.heat td:first-child,.heat th:first-child{text-align:left}
+.heat td.c{cursor:pointer;border-radius:6px;border:2px solid var(--panel)}
+.heat td.d{outline:2px solid var(--ink);outline-offset:-2px}
+.sl{display:grid;grid-template-columns:90px 1fr 80px;gap:12px;align-items:center;margin:10px 0}
+.sl output{font-weight:800;text-align:right}
+input[type=range]{width:100%;accent-color:var(--rt)}
+.pb{display:grid;grid-template-columns:190px 1fr 60px;gap:10px;align-items:center;margin:8px 0;font-weight:600}
+.pb div.t{height:22px;background:var(--soft);border-radius:5px;overflow:hidden}.pb div.t i{display:block;height:100%;transition:width .25s}
+.sc{overflow-x:auto}
+@media(max-width:860px){
+.shell{grid-template-columns:1fr}
+.nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;height:auto;flex-direction:row;overflow-x:auto;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line);gap:6px;align-items:center}
+.nav h1,.nav p{display:none}.nav a{white-space:nowrap;padding:8px 12px}.nav .th{margin:0 0 0 auto;white-space:nowrap}
+.main{padding:20px 14px 48px}.sl{grid-template-columns:70px 1fr 64px}.pb{grid-template-columns:120px 1fr 54px}table{min-width:520px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell"><nav class="nav" id="nav" aria-label="Secciones"></nav><main class="main" id="main"></main></div>
+<script>
+var $=function(i){return document.getElementById(i)};
+var fm=function(v,d){return Number(v).toFixed(d==null?1:d).replace('.',',')};
+var SP=['SS','CH','RT'];
+var M={SS:{n:'Gavilán americano',c:'var(--ss)',N:253,pur:99.6,sil:.74,mean:[183.4,140.9,11.3,13.2],sd:[17.8,39.8,1.4,1.8],rep:[181,150,11.4,14.3],t:'La rapaz pequeña: perfil ligero y homogéneo, propio de un ave ágil que caza sobre todo pájaros pequeños.'},
+CH:{n:'Gavilán de Cooper',c:'var(--ch)',N:73,pur:90.4,sil:.48,mean:[238.4,415.7,17.5,22.2],sd:[36.9,146.9,2.1,3.6],rep:[230,365,16.9,23.55],t:'La rapaz intermedia: puede capturar presas mayores. Es el grupo menos compacto, con un peso muy variable.'},
+RT:{n:'Ratonero de cola roja',c:'var(--rt)',N:575,pur:99.3,sil:.72,mean:[383.8,1093.8,27.0,30.9],sd:[27.5,184.7,2.0,2.9],rep:[385,1085,27.5,30.8],t:'La rapaz grande: gran envergadura y robustez, de las que planean y cazan sobre todo mamíferos.'}};
+var VN=['Ala','Peso','Pico','Garra'],VI={Ala:0,Peso:1,Pico:2,Garra:3};
+var ST={Ala:{u:'mm',dom:[0,500],mean:315.64,med:370,mode:390,p:[170,202,390,406],min:37.2,max:480,sd:95.23,cv:.30,ric:188},
+Peso:{u:'g',dom:[0,2100],mean:772.08,med:970,mode:100,p:[105,185,1120,1276.5],min:56,max:2030,sd:462.05,cv:.60,ric:935},
+Pico:{u:'mm',dom:[0,45],mean:21.8,med:25.5,mode:26,p:[10.3,12.8,27.3,28.8],min:8.6,max:39.2,sd:7.28,cv:.33,ric:14.5},
+Garra:{u:'mm',dom:[0,60],mean:26.41,med:29.4,mode:30,p:[11.8,15.1,31.4,33],min:9.5,max:341.4,sd:17.72,cv:.67,ric:16.3}};
+var KD={sil:{l:'Silueta media',v:[.78,.71,.5,.51,.49,.43,.42,.4,.39],d:2},wss:{l:'Suma de cuadrados dentro de los grupos',v:[462,320,230,204,180,162,151,140,130],d:0},ch:{l:'Índice de Calinski-Harabasz',v:[5900,4600,4400,3750,3400,3150,2900,2750,2600],d:0}};
+var KT={2:'La división más limpia: pequeñas frente a grandes. Con solo dos grupos, la especie intermedia queda absorbida.',3:'Es la elección del informe: aunque puntúe algo menos, recupera las tres especies.',4:'Ya cae con fuerza: añadir grupos no descubre estructura nueva, solo parte un grupo real.'};
+// contingencias [CH,RT,SS]
+var KM=[['Grupo 1 (Cooper)',[66,3,4]],['Grupo 2 (americano)',[1,0,252]],['Grupo 3 (cola roja)',[3,571,1]]];
+var S={v:'Peso',ms:1,pq:'b',km:'sil',k:3,mode:'n',alg:'km',pi:4,sp:{SS:1,CH:1,RT:1},pr:1};
+function pills(o,cur,fn){return'<div class="pills" role="group">'+o.map(function(a){return'<button data-k="'+a[0]+'" aria-pressed="'+(a[0]==cur)+'" onclick="pick(this,\''+fn+'\')">'+a[1]+'</button>'}).join('')+'</div>'}
+function pick(el,fn){[].forEach.call(el.parentNode.children,function(b){b.setAttribute('aria-pressed',b===el)});window[fn](el.dataset.k)}
+function chips(fn){return'<div class="pills">'+SP.map(function(s){return'<button class="chip" aria-pressed="'+!!S.sp[s]+'" onclick="tg(this,\''+s+'\',\''+fn+'\')"><i style="background:'+M[s].c+'"></i>'+M[s].n+'</button>'}).join('')+'</div>'}
+function tg(el,s,fn){S.sp[s]=S.sp[s]?0:1;el.setAttribute('aria-pressed',!!S.sp[s]);window[fn]()}
+var head=function(t,l){return'<h2>'+t+'</h2><p class="lead">'+l+'</p>'};
+document.addEventListener('mouseover',tip);document.addEventListener('click',tip);
+function tip(e){var t=e.target.closest&&e.target.closest('[data-t]');if(t&&$('hint'))$('hint').textContent=t.dataset.t}
+// ---------- vistas
+var V={},I={};
+V.resumen=function(){return head('¿Se distingue un halcón por su ala, peso, pico y garra?','Se agruparon 901 aves de tres especies usando solo cuatro medidas, sin decirle al algoritmo cuál era cada una. Después se compararon los grupos con la especie real. Elige especies para ver su ficha.')+
+'<div class="grid"><div class="kp big"><small>Aves en el grupo de su especie</small><b data-v="98.7" data-d="1" data-s=" %">0</b></div><div class="kp"><small>Silueta media</small><b data-v="0.707" data-d="2">0</b></div><div class="kp"><small>Variabilidad explicada</small><b data-v="91.1" data-d="1" data-s=" %">0</b></div><div class="kp"><small>Aves anilladas</small><b data-v="908" data-d="0">0</b></div></div><br>'+chips('fich')+'<div class="grid" id="fich"></div><p class="note">Muestra de aves capturadas en Iowa entre agosto y noviembre, de 1992 a 2003, no aleatoria: los resultados describen estas aves. Descripciones de dieta y vuelo: conocimiento general sobre las especies.</p>'};
+I.resumen=function(){fich();document.querySelectorAll('[data-v]').forEach(function(e){var v=+e.dataset.v,d=+e.dataset.d,s=e.dataset.s||'',t0=performance.now();if(matchMedia('(prefers-reduced-motion:reduce)').matches){e.textContent=fm(v,d)+s;return}(function f(t){var p=Math.min(1,(t-t0)/900);e.textContent=fm(v*(1-Math.pow(1-p,3)),d)+s;if(p<1)requestAnimationFrame(f)})(t0)})};
+function fich(){$('fich').innerHTML=SP.filter(function(s){return S.sp[s]}).map(function(s){var m=M[s];return'<div class="card" style="border-top:5px solid '+m.c+';margin:0"><h3>'+m.n+'</h3><p style="margin:0 0 8px">'+m.t+'</p><div class="tiles" style="grid-template-columns:1fr 1fr"><div class="tile"><small>Aves del grupo</small><b>'+m.N+'</b></div><div class="tile"><small>Pureza</small><b>'+fm(m.pur)+' %</b></div><div class="tile"><small>Silueta</small><b>'+fm(m.sil,2)+'</b></div><div class="tile"><small>Peso medio</small><b>'+fm(m.mean[1],0)+' g</b></div></div></div>'}).join('')||'<p class="note">Selecciona al menos una especie.</p>'}
+V.medidas=function(){return head('Las cuatro medidas','El 50 % central de las aves ya abarca casi todo el salto entre una rapaz pequeña y una grande: la dispersión es distancia entre especies, no ruido dentro de una.')+pills(VN.map(function(n){return[n,n]}),S.v,'setVar')+'<div class="card"><label class="chip" style="margin-bottom:8px"><input type="checkbox" id="ms" '+(S.ms?'checked':'')+' onchange="S.ms=this.checked;ruler()"> Mostrar la media de cada especie</label><div class="sc"><svg id="rl" viewBox="0 0 720 170" role="img" aria-label="Distribución de la medida elegida"></svg></div><div class="hint" id="hint">Pasa el ratón o toca un elemento del gráfico.</div><p class="note">Caja: P25–P75 con la mediana. Líneas: P10–P90. Rombo: media. Triángulo: moda. Puntos de color: media de cada especie.</p></div><div class="card"><h3 id="stt"></h3><div class="tiles" id="tl"></div></div>'};
+I.medidas=function(){ruler()};
+function setVar(k){S.v=k;ruler()}
+function ruler(){var s=ST[S.v],d=s.dom,x0=34,x1=690,sx=function(v){return x0+(v-d[0])/(d[1]-d[0])*(x1-x0)},o='',i,u=' '+s.u;
+for(i=0;i<=5;i++){var t=d[0]+(d[1]-d[0])*i/5;o+='<line class="gl" x1="'+sx(t)+'" x2="'+sx(t)+'" y1="10" y2="140"/><text x="'+sx(t)+'" y="162" text-anchor="middle">'+fm(t,0)+'</text>'}
+var p=s.p,c='var(--ink)';
+o+='<line x1="'+sx(p[0])+'" x2="'+sx(p[3])+'" y1="46" y2="46" stroke="'+c+'" stroke-width="2"/><line x1="'+sx(p[0])+'" x2="'+sx(p[0])+'" y1="36" y2="56" stroke="'+c+'" stroke-width="2"/><line x1="'+sx(p[3])+'" x2="'+sx(p[3])+'" y1="36" y2="56" stroke="'+c+'" stroke-width="2"/>';
+o+='<rect data-t="Caja: la mitad central de las aves, de '+fm(p[1],1)+' a '+fm(p[2],1)+u+' (RIC '+fm(s.ric,1)+')" x="'+sx(p[1])+'" y="26" width="'+(sx(p[2])-sx(p[1]))+'" height="40" rx="4" fill="var(--soft)" stroke="'+c+'" stroke-width="2"/>';
+o+='<line data-t="Mediana: '+fm(s.med,1)+u+'" x1="'+sx(s.med)+'" x2="'+sx(s.med)+'" y1="26" y2="66" stroke="var(--acc)" stroke-width="5"/>';
+var mx=sx(s.mean);o+='<path data-t="Media: '+fm(s.mean,2)+u+'. Cae en el valle entre los dos picos, por eso queda bajo la mediana." d="M'+mx+' 74 l9 10 l-9 10 l-9 -10z" fill="'+c+'"/>';
+var mo=sx(s.mode);o+='<path data-t="Moda: '+fm(s.mode,1)+u+'" d="M'+mo+' 76 l9 16 h-18z" fill="none" stroke="'+c+'" stroke-width="2.5"/>';
+if(S.ms)SP.forEach(function(k){var v=M[k].mean[VI[S.v]];o+='<circle data-t="Media del grupo de '+M[k].n+': '+fm(v,1)+u+'" cx="'+sx(v)+'" cy="122" r="9" fill="'+M[k].c+'" stroke="var(--panel)" stroke-width="2"/>'});
+$('rl').innerHTML=o;
+$('stt').textContent=S.v+' ('+s.u+'): resumen';
+var T=[['Media',fm(s.mean,2)],['Mediana',fm(s.med,1)],['Moda',fm(s.mode,1)],['Desv. típica',fm(s.sd,2)],['Coef. de variación',fm(s.cv,2)],['Rango intercuartílico',fm(s.ric,1)],['Mínimo',fm(s.min,1)],['Máximo',fm(s.max,1)]];
+$('tl').innerHTML=T.map(function(a){return'<div class="tile"><small>'+a[0]+'</small><b>'+a[1]+'</b></div>'}).join('');
+if(S.v=='Garra')$('tl').insertAdjacentHTML('afterend','<p class="note" id="gn">El máximo (341,4 mm) queda fuera de escala: son atípicos que se retiraron por ser errores de medida.</p>');else if($('gn'))$('gn').remove();
+$('hint').textContent='Pasa el ratón o toca un elemento del gráfico.'}
+V['elegir-k']=function(){return head('¿Cuántos grupos?','Tres criterios dicen que la división más limpia es en dos (pequeñas y grandes). El informe elige tres para no perder la especie intermedia.')+pills([['sil','Silueta'],['wss','Codo (WSS)'],['ch','Calinski-Harabasz']],S.km,'setKm')+'<div class="card"><div class="sl"><span>Grupos (k)</span><input type="range" id="ks" min="2" max="10" value="'+S.k+'" oninput="setK(+this.value)" aria-label="Número de grupos"><output id="ko"></output></div><div class="sc"><svg id="kc" viewBox="0 0 720 280" role="img" aria-label="Criterio frente al número de grupos"></svg></div><div class="hint" id="hint"></div><p class="note">Los valores de k = 2 y k = 3 de silueta (0,78 y 0,71) vienen del texto del informe. El resto se han leído de los gráficos y son aproximados.</p></div>'};
+I['elegir-k']=function(){kc()};
+function setKm(k){S.km=k;kc()}function setK(k){S.k=k;$('ks').value=k;kc()}
+function kc(){var D=KD[S.km],v=D.v,mn=Math.min.apply(null,v)*.92,mx=Math.max.apply(null,v)*1.05,L=54,R=700,T=20,B=240,sx=function(k){return L+(k-2)*(R-L)/8},sy=function(y){return B-(y-mn)/(mx-mn)*(B-T)},o='',i;
+for(i=0;i<=4;i++){var y=mn+(mx-mn)*i/4;o+='<line class="gl" x1="'+L+'" x2="'+R+'" y1="'+sy(y)+'" y2="'+sy(y)+'"/><text x="'+(L-6)+'" y="'+(sy(y)+4)+'" text-anchor="end">'+fm(y,D.d==2?2:0)+'</text>'}
+for(i=2;i<=10;i++)o+='<text x="'+sx(i)+'" y="268" text-anchor="middle">'+i+'</text>';
+o+='<polyline fill="none" stroke="var(--ink)" stroke-width="3" points="'+v.map(function(y,j){return sx(j+2)+','+sy(y)}).join(' ')+'"/>';
+v.forEach(function(y,j){var k=j+2,s=k==S.k;o+='<circle data-t="k = '+k+': '+fm(y,D.d)+'" onclick="setK('+k+')" cx="'+sx(k)+'" cy="'+sy(y)+'" r="'+(s?11:7)+'" fill="'+(s?'var(--acc)':'var(--panel)')+'" stroke="var(--ink)" stroke-width="3"/>'});
+$('kc').innerHTML=o;var y=v[S.k-2];$('ko').textContent='k = '+S.k;
+$('hint').textContent=D.l+' con k = '+S.k+': '+(S.km=='sil'&&S.k<4?'':'≈ ')+fm(y,D.d)+'. '+(KT[S.k]||KT[4])}
+V.grupos=function(){return head('Perfil de los grupos','Cada grupo es casi una especie. Para compararlos a pesar de las unidades distintas, el radar muestra cada medida como porcentaje de la del ratonero de cola roja (100).')+chips('gr')+'<div class="card"><div class="sc"><svg id="rd" viewBox="0 0 720 360" role="img" aria-label="Radar de medias por especie"></svg></div><div class="hint" id="hint">Pasa el ratón o toca un punto.</div></div><div class="card sc"><h3>Media (desviación típica) por grupo</h3><table><thead><tr><th>Especie</th><th>Ala (mm)</th><th>Peso (g)</th><th>Pico (mm)</th><th>Garra (mm)</th></tr></thead><tbody id="gt"></tbody></table></div><div class="card sc"><h3>Ave real más cercana al centro de cada grupo</h3><table><thead><tr><th>Especie</th><th>Ala</th><th>Peso</th><th>Pico</th><th>Garra</th></tr></thead><tbody id="gr2"></tbody></table></div>'};
+I.grupos=function(){gr()};
+function gr(){var cx=360,cy=185,r=130,ang=[-90,0,90,180],o='',i,pt=function(a,f){var t=a*Math.PI/180;return[cx+Math.cos(t)*r*f,cy+Math.sin(t)*r*f]};
+[.25,.5,.75,1].forEach(function(f){o+='<polygon fill="none" class="ax" points="'+ang.map(function(a){return pt(a,f).join(',')}).join(' ')+'"/>';var q=pt(-90,f);o+='<text x="'+(q[0]+6)+'" y="'+(q[1]+4)+'" fill="var(--mute)">'+fm(f*100,0)+'</text>'});
+ang.forEach(function(a,i){var q=pt(a,1),l=pt(a,1.24);o+='<line class="ax" x1="'+cx+'" y1="'+cy+'" x2="'+q[0]+'" y2="'+q[1]+'"/><text x="'+l[0]+'" y="'+(l[1]+4)+'" text-anchor="middle">'+VN[i]+'</text>'});
+SP.forEach(function(s){if(!S.sp[s])return;var f=M[s].mean.map(function(v,i){return v/M.RT.mean[i]}),P=f.map(function(x,i){return pt(ang[i],x)});o+='<polygon points="'+P.map(function(p){return p.join(',')}).join(' ')+'" fill="'+M[s].c+'" fill-opacity=".22" stroke="'+M[s].c+'" stroke-width="3"/>';P.forEach(function(p,i){o+='<circle data-t="'+M[s].n+' · '+VN[i]+': '+fm(M[s].mean[i],1)+' '+ST[VN[i]].u+' ('+fm(f[i]*100,0)+' % del cola roja)" cx="'+p[0]+'" cy="'+p[1]+'" r="7" fill="'+M[s].c+'" stroke="var(--panel)" stroke-width="2"/>'})});
+$('rd').innerHTML=o;var sel=SP.filter(function(s){return S.sp[s]});
+$('gt').innerHTML=sel.map(function(s){return'<tr><td><span style="color:'+M[s].c+'">●</span> '+M[s].n+'</td>'+M[s].mean.map(function(v,i){return'<td>'+fm(v,1)+' ('+fm(M[s].sd[i],1)+')</td>'}).join('')+'</tr>'}).join('');
+$('gr2').innerHTML=sel.map(function(s){return'<tr><td><span style="color:'+M[s].c+'">●</span> '+M[s].n+'</td>'+M[s].rep.map(function(v){return'<td>'+fm(v,1)+'</td>'}).join('')+'</tr>'}).join('')}
+// heatmap genérico
+function heat(rows,id,hid){var ix={SS:2,CH:0,RT:1},tot={},mx=1;SP.forEach(function(s){tot[s]=rows.reduce(function(a,r){return a+r[1][ix[s]]},0)});
+var h='<table class="heat"><thead><tr><th>Grupo</th>'+SP.map(function(s){return'<th style="color:'+M[s].c+'">'+M[s].n+'<br>('+tot[s]+')</th>'}).join('')+'<th>Total</th></tr></thead><tbody>';
+rows.forEach(function(r,ri){var rs=r[1][0]+r[1][1]+r[1][2],dom=r[1].indexOf(Math.max.apply(null,r[1]));h+='<tr><td>'+r[0]+'</td>';
+SP.forEach(function(s){var v=r[1][ix[s]],fr=S.mode=='n'?v/Math.max(1,Math.max.apply(null,rows.map(function(q){return Math.max.apply(null,q[1])}))):S.mode=='e'?v/tot[s]:(rs?v/rs:0),txt=S.mode=='n'?v:fm(fr*100,1)+' %',isd=r[0]!='Ruido'&&ix[s]==dom&&v>0;
+h+='<td class="c'+(isd?' d':'')+'" style="background:color-mix(in srgb,'+M[s].c+' '+Math.round(fr*75)+'%,transparent)" data-t="'+v+' de '+tot[s]+' '+M[s].n+' ('+fm(tot[s]?v/tot[s]*100:0,1)+' % de la especie) están en «'+r[0]+'», que reúne '+rs+' aves ('+fm(rs?v/rs*100:0,1)+' % del grupo).">'+txt+'</td>'});
+h+='<td>'+rs+'</td></tr>'});$(id).innerHTML=h+'</tbody></table>'}
+V.aciertos=function(){return head('¿Qué ave cae en qué grupo?','Matriz entre la especie real y el grupo que encontró K-means (k = 3). Un 98,7 % de las aves queda en el grupo de su especie.')+pills([['n','Recuento'],['e','% de cada especie'],['g','% de cada grupo']],S.mode,'setMode')+'<div class="card sc" id="hm"></div><div class="hint" id="hint">Pasa el ratón o toca una celda.</div><p class="note">Contorno: especie dominante del grupo. Las filas son los grupos del algoritmo; las columnas, la especie real.</p>'};
+I.aciertos=function(){heat(KM,'hm')};function setMode(k){S.mode=k;heat(KM,'hm')}
+V.identificar=function(){var f=[['Ala','mm',30,480,1],['Peso','g',50,2100,5],['Pico','mm',8,40,.1],['Garra','mm',9,50,.1]];return head('Identifica un ave','Introduce las cuatro medidas y mira a qué grupo se parece más. Es un cálculo orientativo con las medias y desviaciones de cada grupo del informe, no el modelo original.')+'<div class="card"><div class="pills">'+SP.map(function(s){return'<button onclick="preset(\''+s+'\')">Ave representativa: '+M[s].n+'</button>'}).join('')+'</div>'+f.map(function(a,i){return'<div class="sl"><span>'+a[0]+'</span><input type="range" id="i'+i+'" min="'+a[2]+'" max="'+a[3]+'" step="'+a[4]+'" value="'+M.CH.rep[i]+'" oninput="idf()" aria-label="'+a[0]+'"><output id="o'+i+'"></output></div>'}).join('')+'<label class="chip"><input type="checkbox" id="pr" checked onchange="idf()"> Tener en cuenta que hay más cola roja que Cooper</label></div><div class="card"><h3 id="res"></h3><div id="pb"></div><p class="note">Las medidas incoherentes, como un ala de unos 40 mm, deberían verificarse. En las aves intermedias conviene revisar también el plumaje y la forma de la cola.</p></div>'};
+I.identificar=function(){idf()};
+function preset(s){M[s].rep.forEach(function(v,i){$('i'+i).value=v});idf()}
+function idf(){var x=[0,1,2,3].map(function(i){return+$('i'+i).value}),u=['mm','g','mm','mm'],lp=SP.map(function(s){var m=M[s],l=$('pr').checked?Math.log(m.N):0;for(var i=0;i<4;i++){var z=(x[i]-m.mean[i])/m.sd[i];l+=-.5*z*z-Math.log(m.sd[i])}return l}),mx=Math.max.apply(null,lp),e=lp.map(function(l){return Math.exp(l-mx)}),sm=e.reduce(function(a,b){return a+b},0),p=e.map(function(v){return v/sm});
+x.forEach(function(v,i){$('o'+i).textContent=fm(v,i==2||i==3?1:0)+' '+u[i]});
+var b=p.indexOf(Math.max.apply(null,p));$('res').textContent='Más parecida a: '+M[SP[b]].n;
+$('pb').innerHTML=SP.map(function(s,i){return'<div class="pb"><span>'+M[s].n+'</span><div class="t"><i style="width:'+(p[i]*100)+'%;background:'+M[s].c+'"></i></div><b>'+fm(p[i]*100,0)+' %</b></div>'}).join('')}
+// ---------- navegación
+var NAV=[['resumen','Resumen'],['medidas','Las medidas'],['elegir-k','Número de grupos'],['grupos','Perfil de grupos'],['aciertos','Aciertos'],['identificar','Identifica un ave']];
+function render(){var v=location.hash.slice(1);if(!V[v])v='resumen';
+$('nav').innerHTML='<h1>Rapaces de Iowa</h1><p>908 aves, 4 medidas, 3 especies</p>'+NAV.map(function(n){return'<a href="#'+n[0]+'"'+(n[0]==v?' aria-current="page"':'')+'>'+n[1]+'</a>'}).join('')+'<button class="th" onclick="theme()">Cambiar tema</button>';
+$('main').innerHTML=V[v]();if(I[v])I[v]();window.scrollTo(0,0)}
+function theme(){var r=document.documentElement,d=r.dataset.theme?r.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=d?'light':'dark'}
+window.addEventListener('hashchange',render);render();
+</script>
+</body>
+</html>
