@@ -1,0 +1,925 @@
+---
+title: "¿Se puede distinguir la especie de un halcón por su ala, peso, pico y garra?"
+author: "Ángel Soto García"
+date: "`r Sys.Date()`"
+lang: es
+output:
+  pdf_document:
+    latex_engine: pdflatex
+header-includes:
+  - \usepackage{fvextra}
+  - \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
+                      fig.align = "center", fig.width = 7, fig.height = 5)
+options(width = 80)
+```
+
+Imagina que encuentras una rapaz y no sabes de qué especie es. Solo puedes medirle el ala, el pico y la garra, y pesarla. ¿Bastaría con eso para saberlo?
+
+Este trabajo lo comprueba: analiza si con esas cuatro medidas se pueden distinguir las especies sin que nadie nos diga cuál es cada ave.
+
+## MUESTRA Y OBJETIVO
+
+La población de interés son tres especies de rapaces que pasan por Iowa en migración: el gavilán de Cooper (CH, *Cooper's hawk*), el ratonero de cola roja (RT, *Red-tailed hawk*) y el gavilán americano (SS, *Sharp-shinned hawk*).
+
+La muestra son las rapaces capturadas para anillamiento en Iowa entre agosto y noviembre, de 1992 a 2003, y medidas en campo por estudiantes y profesores. Los datos proceden del paquete `Stat2Data`. Como la muestra no es aleatoria, los resultados describen estas aves y no deben generalizarse sin cautela a todas las rapaces de Iowa.
+
+La unidad de observación es cada ave capturada. Las variables de estudio son cuatro medidas morfológicas:
+
+-   longitud del ala (`Wing`, mm)
+-   peso (`Weight`, g)
+-   longitud del pico (`Culmen`, mm)
+-   longitud de la garra (`Hallux`, mm)
+
+La especie no se usa para agrupar, porque es la etiqueta con la que compararemos los grupos después.
+
+El objetivo es comprobar si, sin usar esa etiqueta, los algoritmos de clustering encuentran grupos que coincidan con las tres especies. Que un clustering falle no demuestra que las especies no se puedan distinguir, solo que los grupos que encuentra no las reproducen.
+
+```{r}
+library(Stat2Data)
+data("Hawks")
+summary(Hawks)
+```
+
+## CAMPOS
+
+De los 19 campos de `Hawks`, 4 son las variables de estudio. El resto identifican la captura, clasifican al ave o recogen otras medidas que quedan fuera de este análisis.
+
+| Variable | Qué significa | Tipo | Uso |
+|:-----------------|:-----------------|:-----------------|:-----------------|
+| `Wing` | Longitud del ala, en mm | Cuantitativa continua | Variable de estudio |
+| `Weight` | Peso, en gramos | Cuantitativa continua | Variable de estudio |
+| `Culmen` | Longitud del pico, en mm | Cuantitativa continua | Variable de estudio |
+| `Hallux` | Longitud de la garra, en mm | Cuantitativa continua | Variable de estudio |
+| `Species` | Especie: CH, RT, SS | Cualitativa nominal | Etiqueta a comprobar, no se usa para agrupar |
+| `Age` | Edad: adulto o inmaduro | Cualitativa nominal | Clasificación, no se usa |
+| `Sex` | Sexo: hembra o macho | Cualitativa nominal | Clasificación, no se usa |
+| `Month`, `Day`, `Year` | Fecha de captura | Fecha | Identificación, no se usa |
+| `BandNumber` | Código de la banda | Identificador | Identificación, no se usa |
+| `CaptureTime`, `ReleaseTime` | Hora de captura y de liberación | Hora | Identificación, no se usa |
+| `Tail` | Medida de la cola propia del centro (no estándar), en mm | Cuantitativa continua | No se usa |
+| `StandardTail` | Longitud estándar de la cola, en mm | Cuantitativa continua | No se usa |
+| `Tarsus` | Longitud del tarso, en mm | Cuantitativa continua | No se usa |
+| `WingPitFat` | Grasa en la axila del ala | Cuantitativa | No se usa |
+| `KeelFat` | Grasa sobre la quilla (esternón), estimada al tacto | Cuantitativa | No se usa |
+| `Crop` | Contenido del buche, de 1 (lleno) a 0 (vacío) | Cuantitativa | No se usa |
+
+## VALORES NULOS
+
+El porcentaje de nulos es muy bajo en las cuatro variables de estudio: `Wing` 0,11 %, `Hallux` 0,66 %, `Culmen` 0,77 % y `Weight` 1,10 %. En total, 17 rapaces (1,87 %)
+
+La especie más frecuente es el ratonero de cola roja (577), seguido del gavilán americano (261) y, por último, del gavilán de Cooper (70), con diferencias muy marcadas. La mayoría de las aves son inmaduras (684), frente a una minoría de adultas (224). En cuanto al sexo, predomina la categoría sin registrar, seguida de hembras y machos, con frecuencias similares entre sí.
+
+La muestra, por tanto, no está equilibrada por especie ni por edad. Esto debe tenerse en cuenta al interpretar los grupos: un grupo más grande no significa necesariamente una especie más fácil de separar.
+
+tienen al menos un nulo en estas variables, repartidas entre las tres especies: 1 CH, 10 RT y 6 SS.
+
+`Species`, `Age`, `Month`, `Day`, `Year` y `Tail` no tienen nulos. En cambio, otros campos tienen porcentajes muy altos: `ReleaseTime` 92,84 %, `Tarsus` 91,74 %, `WingPitFat` 91,52 %, `Sex` 63,44 %, `Crop` 37,78 %, `KeelFat` 37,56 % y `StandardTail` 37,11 %. En `Sex`, los nulos están codificados como cadena vacía (`""`) y afectan a 576 aves.
+
+Por tanto, las cuatro variables de estudio están prácticamente completas, y los campos con más del 37 % de nulos no se utilizan.
+
+```{r nulos, echo=TRUE}
+vars_estudio <- c("Wing", "Weight", "Culmen", "Hallux")
+round(colMeans(is.na(Hawks[, vars_estudio])) * 100, 2)
+
+# halcones con al menos un nulo en las variables de estudio
+incompletos <- !complete.cases(Hawks[, vars_estudio])
+sum(incompletos)
+
+# Reparto por especie
+table(Hawks$Species, incompletos)
+```
+
+```{r nulos-todos, echo=FALSE}
+Hawks_na <- Hawks
+for (v in names(Hawks_na)) {   # "" cuenta como nulo
+  if (is.character(Hawks_na[[v]]) || is.factor(Hawks_na[[v]])) {
+    x <- as.character(Hawks_na[[v]])
+    x[trimws(x) == ""] <- NA
+    Hawks_na[[v]] <- x
+  }
+}
+round(colMeans(is.na(Hawks_na)) * 100, 2)
+```
+
+## IMPUTACIÓN VALORES NULOS
+
+Con los nulos ya descritos, se decide qué se descarta y qué se imputa. Se descarta lo que tiene más del 30% de nulos, porque imputarlo sería inventar demasiada información. Se imputa lo que tiene pocos nulos. Antes de imputar se aplica el test de Little, que contrasta si los nulos son completamente aleatorios.
+
+Un test de hipótesis contrasta dos hipótesis:
+
+$$H_0: \text{hipótesis nula} \quad \text{vs} \quad H_1: \text{hipótesis alternativa}$$
+
+Se calcula un estadístico $T$ con los datos y se obtiene su valor observado $t_{obs}$. El p-valor es:
+
+$$p = P(T \geq t_{obs} \mid H_0)$$
+
+Es decir, la probabilidad de obtener un resultado tan extremo como el observado si $H_0$ fuera cierta. Se fija un nivel $\alpha = 0,05$. Si $p > \alpha$, no se rechaza $H_0$. Si $p \leq \alpha$, se rechaza $H_0$.
+
+En el test de Little:
+
+$$H_0: \text{los nulos son completamente aleatorios (MCAR)}$$ $$H_1: \text{los nulos no son completamente aleatorios}$$
+
+Que sean completamente aleatorios significa que la probabilidad de que falte un dato no depende ni de los valores observados ni de los que faltan.
+
+El estadístico del test mide si las medias cambian según el patrón de nulos. Se agrupan las filas según qué variables les faltan. Para cada patrón $j$ se calcula su media observada $\bar{x}_j$ y se compara con la media global estimada $\hat{\mu}$:
+
+$$D^2 = \sum_{j=1}^{J} n_j (\bar{x}_j - \hat{\mu})' \hat{\Sigma}_j^{-1} (\bar{x}_j - \hat{\mu})$$
+
+donde $n_j$ es el número de halcones con el patrón $j$, $\bar{x}_j$ es la media de ese patrón y $\hat{\Sigma}_j$ es la covarianza estimada para ese patrón. Si los nulos son aleatorios, las medias por patrón deben ser parecidas a la media global y $D^2$ será pequeño. Si no lo son, $D^2$ será grande. Bajo $H_0$:
+
+$$D^2 \sim \chi^2_{df}$$
+
+```{r imputacion}
+library(mice); library(naniar)
+set.seed(123)
+
+# 1. Variables de estudio y porcentaje de nulos
+vars_cluster <- c("Wing", "Weight", "Culmen", "Hallux")
+datos <- Hawks[, vars_cluster]
+print(round(colMeans(is.na(datos)) * 100, 2))
+cat("% filas con algún NA:", round(mean(!complete.cases(datos)) * 100, 2), "\n")
+
+# 2. Test de Little: H0 = los nulos son completamente aleatorios (MCAR)
+print(mcar_test(datos))
+
+# 3. Imputación PMM (5 imputaciones, se usa la primera)
+imp <- mice(datos, m = 5, method = "pmm", maxit = 10, printFlag = FALSE, seed = 123)
+Hawks_k_means <- complete(imp, 1)
+
+# 4. Validación: media y desviación antes y después
+comparacion <- data.frame(
+  media_antes = sapply(datos, mean, na.rm = TRUE),
+  media_desp  = sapply(Hawks_k_means, mean),
+  sd_antes    = sapply(datos, sd, na.rm = TRUE),
+  sd_desp     = sapply(Hawks_k_means, sd)
+)
+print(round(comparacion, 3))
+
+# 5. Rango observado y valores imputados
+for (v in vars_cluster) {
+  imputados <- Hawks_k_means[[v]][is.na(datos[[v]])]
+  cat(v, ": rango observado", range(datos[[v]], na.rm = TRUE),
+      "| imputados", range(imputados), "\n")
+}
+
+# 6. Comprobación final
+stopifnot(sum(is.na(Hawks_k_means)) == 0, nrow(Hawks_k_means) == nrow(Hawks))
+
+
+```
+
+Solo 17 aves, el 1,87 %, tienen algún dato incompleto: 0,11 % en el ala, 1,10 % en el peso, 0,77 % en el pico y 0,66 % en la garra. Eliminarlas sería perder poca muestra, pero imputar permite conservarla sin apenas riesgo, porque el porcentaje es tan bajo que ningún método razonable va a mover los resultados.
+
+El test de Little no encuentra evidencia contra que los nulos sean completamente aleatorios: con 7 patrones, $D^2 = 9,17$, 15 grados de libertad y $p = 0,87$. No se rechaza la hipótesis nula, aunque eso no la demuestra, sobre todo con tan pocos nulos, donde el test tiene poca potencia para detectar otra cosa.
+
+Por ello se imputa con un método por emparejamiento. La idea es sencilla: en lugar de inventar un valor, se copia el valor real de otra ave parecida. La comprobación lo confirma: medias y desviaciones apenas cambian y los valores imputados caen dentro del rango observado, 171 mm en el ala, entre 100 y 1085 g en el peso, entre 9,9 y 27,1 mm en el pico y entre 10,9 y 32,3 mm en la garra. La imputación no crea el problema. Los extremos que ya existían en la garra siguen ahí y son los que hay que revisar antes del clustering.
+
+## MEDIDAS DESCRIPTIVAS VARIABLES DE ESTUDIO
+
+
+Las medidas de posición muestran que no hay una rapaz típica. En las cuatro variables la media queda por debajo de la mediana: 315,64 frente a 370 mm en el ala, 772,08 frente a 970 g en el peso, 21,80 frente a 25,5 mm en el pico y 26,41 frente a 29,4 mm en la garra. La media cae en el valle entre los dos picos de la distribución, donde hay menos aves, porque las aves pequeñas la arrastran hacia abajo. La mediana, en cambio, se queda dentro del grupo grande.
+
+La moda confirma que el conjunto es una mezcla: en ala, pico y garra señala al grupo grande, pero en peso es 100 g, del grupo ligero, porque las aves pequeñas están mucho más concentradas. Los percentiles lo cierran: el 25 % pesa 185 g o menos y otro 25 % pesa 1120 g o más, un rango intercuartílico de 935 g que no describe variación dentro de una especie, sino distancia entre especies. Por eso, antes de resumir hay que separar.
+
+
+```{r distribucion-numericas, echo=FALSE, fig.width=8, fig.height=6}
+vars <- c("Wing", "Weight", "Culmen", "Hallux")
+datos <- lapply(Hawks[vars], function(x) x[!is.na(x)])
+con_sin <- c(datos, list("Hallux sin ext." = datos$Hallux[datos$Hallux <= 60]))
+moda <- function(x) as.numeric(names(which.max(table(x))))
+f <- function(x) format(round(x, 2), trim = TRUE)
+
+barras <- function(valores, titulo) {
+  b <- barplot(valores, main = titulo, las = 2, cex.names = 0.8,
+               col = c(rep("grey60", 4), "steelblue"),
+               ylim = range(0, valores) + c(-0.15, 0.15) * diff(range(0, valores)))
+  text(b, valores, f(valores), pos = ifelse(valores < 0, 1, 3), cex = 0.8, xpd = TRUE)
+  abline(h = 0)
+}
+
+par(mfrow = c(2, 2), mar = c(5, 4, 3, 1))
+for (v in vars) plot(density(datos[[v]]), main = v)
+```
+
+
+```{r posicion, echo=FALSE, fig.width=8, fig.height=6}
+par(mfrow = c(2, 2), mar = c(5, 4, 3, 1))
+for (v in vars) {
+  x <- datos[[v]]
+  p <- quantile(x, c(0.10, 0.25, 0.75, 0.90))
+  plot(density(x), main = paste("Posición:", v),
+       xlim = if (v == "Hallux") c(0, 60) else NULL,
+       sub = paste0("P10=", f(p[1]), "  P25=", f(p[2]),
+                    "  P75=", f(p[3]), "  P90=", f(p[4])),
+       xlab = "")
+  abline(v = c(mean(x), median(x), moda(x)),
+         col = c("red", "blue", "darkgreen"), lwd = 2, lty = 1:3)
+  legend("topleft", bty = "n", cex = 0.8, lwd = 2, lty = 1:3,
+         col = c("red", "blue", "darkgreen"),
+         legend = c(paste("Media", f(mean(x))),
+                    paste("Mediana", f(median(x))),
+                    paste("Moda", f(moda(x)))))
+}
+```
+
+
+
+
+La dispersión absoluta no permite comparar variables con unidades distintas, pero sí muestra que la variabilidad central ya es enorme: el RIC es de 106 mm en el ala y de 935 g en el peso. Es decir, el 50 % central de las aves ya abarca casi todo el salto entre una rapaz pequeña y una grande.
+
+```{r dispersion-absoluta, echo=FALSE, fig.width=8, fig.height=7}
+op <- par(mfrow = c(2, 2), mar = c(5, 2, 2, 1))
+for (v in vars) {
+  x <- datos[[v]]
+  boxplot(x, horizontal = TRUE, col = "grey85", main = paste("Dispersión:", v))
+  title(xlab = paste0("Recorrido=", f(diff(range(x))), "   RIC=", f(IQR(x)),
+                      "   Desv. típica=", f(sqrt(mean((x - mean(x))^2)))),
+        line = 2.5)
+  title(xlab = paste0("Varianza=", f(mean((x - mean(x))^2)),
+                      "   Cuasivarianza=", f(var(x))), line = 3.7)
+}
+par(op)
+```
+
+Para comparar hay que usar medidas relativas. El peso es la variable más dispersa, con un coeficiente de variación de 0,60 y una dispersión respecto a la mediana de 0,40. El ala es la más estable, con 0,30 y 0,21, y el pico queda en medio, con 0,33 y 0,23.
+
+La garra parece la más variable, con un coeficiente de variación de 0,67 y un recorrido relativo de 12,57, pero es un espejismo de los valores atípicos: su recorrido es de 331,9 mm mientras que su RIC es solo de 16,3 mm y su dispersión respecto a la mediana es de 0,26, parecida a las demás. Sin esos atípicos, su mitad central es contenida.
+
+Por tanto, la dispersión aquí no es ruido dentro de una especie, sino la distancia entre especies.
+
+```{r dispersion-relativa, echo=FALSE, fig.width=8, fig.height=7}
+op <- par(mfrow = c(2, 2), mar = c(5, 3, 3, 1))
+barras(sapply(datos, function(x) sqrt(mean((x - mean(x))^2)) / mean(x)),
+       "Coeficiente de variación")
+barras(sapply(datos, function(x) max(x) / min(x)), "Coeficiente de apertura")
+barras(sapply(datos, function(x) diff(range(x)) / mean(x)), "Recorrido relativo")
+barras(sapply(datos, function(x) mean(abs(x - median(x))) / median(x)),
+       "Dispersión respecto a la mediana")
+par(op)
+```
+
+
+La forma confirma que el conjunto es una mezcla. Ala, peso y pico tienen una asimetría de Fisher ligeramente negativa, -0,57, -0,35 y -0,58, con la cola izquierda alargada por las aves pequeñas. Más reveladora es la curtosis: -1,38, -1,38 y -1,25. Una curtosis tan negativa indica una distribución aplanada, sin pico central, justo lo que produce mezclar dos grupos de tamaños distintos.
+
+La garra rompe la escala, con una asimetría de 11,39 y una curtosis de 183,04. Esos valores no describen la forma de la garra, sino el efecto de unos pocos atípicos extremos, que al elevarse a la tercera y cuarta potencia dominan los momentos. Sin ellos, su forma sería parecida a la de las demás.
+
+```{r forma, echo=FALSE, fig.width=8, fig.height=5}
+m <- function(x, r) mean((x - mean(x))^r)   # momento central de orden r
+op <- par(mfrow = c(1, 2), mar = c(5, 3, 3, 1))
+barras(sapply(datos, function(x) m(x, 3) / m(x, 2)^1.5), "Asimetría de Fisher")
+barras(sapply(datos, function(x) m(x, 4) / m(x, 2)^2 - 3), "Curtosis de Fisher")
+par(op)
+```
+
+La curva de Lorenz del peso lo resume en una cifra: Gini de 0,331. El 40 % más ligero acumula apenas alrededor del 10 % del peso total, mientras que el 20 % más pesado acumula cerca del 40 %. Esa concentración moderada no es desigualdad dentro de una especie, sino la huella de la diferencia de tamaño entre especies.
+
+```{r gini-lorenz, echo=FALSE, fig.width=5, fig.height=5}
+x <- sort(datos$Weight)
+n <- length(x)
+gini <- sum((2 * seq_len(n) - n - 1) * x) / (n^2 * mean(x))
+op <- par(pty = "s")
+plot(c(0, seq_len(n) / n), c(0, cumsum(x) / sum(x)), type = "l", lwd = 2,
+     xlab = "Proporción acumulada de aves",
+     ylab = "Proporción acumulada de peso",
+     main = paste("Curva de Lorenz del peso. Gini =", round(gini, 3)))
+abline(0, 1, lty = 2)
+par(op)
+```
+
+Las cuatro variables presentan distribuciones claramente bimodales, con dos picos principales. La longitud del ala se concentra en torno a 190 mm y 385 mm; el peso, alrededor de 170 g y 1070 g; la longitud del pico, cerca de 12 mm y 27 mm, y la longitud de la garra, en torno a 15 mm y 31 mm. En el ala, el peso y el pico se aprecia además una zona intermedia con menos aves entre ambos picos. En la garra, un valor extremo (341,4 mm) alarga el eje y comprime la curva, por lo que debe revisarse.
+
+Esta forma es coherente con una mezcla de especies de distinto tamaño. Los dos picos podrían corresponder a las rapaces pequeñas y grandes, y la zona intermedia, a una especie menos numerosa, como el gavilán de Cooper, aunque estos gráficos no permiten confirmarlo. Por ello tiene sentido intentar separar las especies mediante clustering. Además, como las variables tienen unidades y rangos muy diferentes, habrá que escalarlas antes de agrupar.
+
+## VALORES ATÍPICOS Y PERCENTILES
+
+Se estudian los atípicos de las cuatro variables de agrupamiento antes de escalar y de aplicar los algoritmos, porque k-means es muy sensible a ellos: un solo punto extremo puede arrastrar un centroide y deformar los grupos.
+
+En los primeros diagramas solo la garra presenta atípicos, con varios puntos muy por encima del bigote superior, hasta 341,4 mm. Ala, peso y pico no presentan ninguno. Ese contraste no es casual: en esas tres variables el rango intercuartílico ya es tan amplio por la mezcla de especies que los límites quedan muy abiertos, mientras que en la garra la mitad central es mucho más estrecha y cualquier error de medida queda inmediatamente fuera.
+
+Los indicadores confirman que lo que se ve en la garra es un error y no la forma general de los datos. La diferencia entre media y mediana es negativa en las cuatro variables, entre un -10,26 % en la garra y un -20,57 % en el peso, pero eso no lo provocan los atípicos, sino la mezcla: la mediana se queda en el grupo grande y la media queda arrastrada por el grupo pequeño. De hecho, el porcentaje de datos fuera de los límites es 0 % por debajo en todas las variables y 0 % por encima en tres de ellas. Solo la garra tiene un 0,77 % por encima del límite superior.
+
+```{r outliers_boxplot}
+vars_cluster <- c("Wing", "Weight", "Culmen", "Hallux")
+
+# 1. Box plots antes de eliminar
+par(mfrow = c(1, 4))
+for (v in vars_cluster) boxplot(Hawks_k_means[[v]], main = v, col = "lightblue")
+par(mfrow = c(1, 1))
+
+# 2. Límites del box plot: Q1 - 1.5*IQR y Q3 + 1.5*IQR
+limites <- sapply(Hawks_k_means, function(x) {
+  q   <- quantile(x, c(0.25, 0.75))
+  iqr <- q[2] - q[1]
+  c(inferior = unname(q[1] - 1.5 * iqr), superior = unname(q[2] + 1.5 * iqr))
+})
+print(round(limites, 2))
+
+# 3. Marcar atípicos por variable y contarlos
+es_atipico <- sapply(vars_cluster, function(v) {
+  Hawks_k_means[[v]] < limites["inferior", v] |
+  Hawks_k_means[[v]] > limites["superior", v]
+})
+cat("Atípicos por variable:\n")
+print(colSums(es_atipico))
+
+# 4. Una fila se elimina si es atípica en alguna de las 4 variables
+fila_atipica <- rowSums(es_atipico) > 0
+cat("Filas eliminadas:", sum(fila_atipica),
+    "de", nrow(Hawks_k_means),
+    "(", round(mean(fila_atipica) * 100, 2), "%)\n")
+cat("Especies de las filas eliminadas:\n")
+print(table(Hawks$Species[fila_atipica]))
+
+# 5. Conjunto limpio, con la especie alineada fila a fila
+Hawks_k_means_con_atipicos <- Hawks_k_means          # copia de seguridad
+Hawks_k_means <- Hawks_k_means[!fila_atipica, ]
+Especie_k     <- Hawks$Species[!fila_atipica]
+
+# 6. Box plots después de eliminar
+par(mfrow = c(1, 4))
+for (v in vars_cluster) boxplot(Hawks_k_means[[v]], main = v, col = "lightgreen")
+par(mfrow = c(1, 1))
+
+stopifnot(nrow(Hawks_k_means) == length(Especie_k))
+```
+Al eliminar esos casos, los segundos diagramas quedan limpios, sin puntos fuera, y los percentiles apenas cambian en tres variables. Solo en la garra cambia la cola superior: el percentil 99 pasa de 44,6 mm a 35,6 mm y el máximo deja de ser 341,4 mm. Es decir, la limpieza recorta una cola artificial sin tocar el centro de la distribución
+```{r percentiles}
+probs <- c(0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99)
+
+# 1. Percentiles antes de eliminar atípicos
+perc_antes <- sapply(Hawks_k_means_con_atipicos, quantile, probs = probs)
+cat("PERCENTILES ANTES DE ELIMINAR ATÍPICOS\n")
+print(round(perc_antes, 1))
+
+# 2. Percentiles después de eliminar atípicos
+perc_desp <- sapply(Hawks_k_means, quantile, probs = probs)
+cat("\nPERCENTILES DESPUÉS DE ELIMINAR ATÍPICOS\n")
+print(round(perc_desp, 1))
+
+# 3. Asimetría y dispersión de las colas (datos originales)
+indicadores <- data.frame(
+  media      = sapply(Hawks_k_means_con_atipicos, mean),
+  mediana    = sapply(Hawks_k_means_con_atipicos, median),
+  dif_media_mediana_pct = NA,
+  P99_P1     = perc_antes["99%", ] / perc_antes["1%", ],
+  rango_P95_P5 = perc_antes["95%", ] - perc_antes["5%", ],
+  IQR        = perc_antes["75%", ] - perc_antes["25%", ]
+)
+indicadores$dif_media_mediana_pct <-
+  (indicadores$media - indicadores$mediana) / indicadores$mediana * 100
+cat("\nINDICADORES DE ASIMETRÍA Y COLAS\n")
+print(round(indicadores, 2))
+
+# 4. Percentil que ocupan los límites del box plot
+#    (qué % de datos queda por debajo del límite inferior y por encima del superior)
+pct_fuera <- sapply(vars_cluster, function(v) {
+  x <- Hawks_k_means_con_atipicos[[v]]
+  c(pct_bajo_limite_inf = mean(x < limites["inferior", v]) * 100,
+    pct_sobre_limite_sup = mean(x > limites["superior", v]) * 100)
+})
+cat("\n% DE DATOS FUERA DE LOS LÍMITES DEL BOX PLOT\n")
+print(round(pct_fuera, 2))
+
+
+```
+
+Los percentiles después de limpiar muestran además dónde está el verdadero salto entre especies. Entre el percentil 25 y la mediana hay un hueco enorme, de 202 a 370 mm en el ala, de 186 a 970 g en el peso, de 12,8 a 25,5 mm en el pico y de 15,0 a 29,4 mm en la garra. No es una variación gradual, es el vacío entre rapaces pequeñas y grandes.
+
+Por tanto, la limpieza afecta solo a las aves con una garra imposible y no distorsiona el resto. A partir de aquí se trabaja ya sin esos atípicos.
+
+
+
+
+## ESCALADO DE LAS VARIABLES
+
+Antes de buscar el número óptimo de clusters, se parte del conjunto imputado sin atípicos, Hawks_k_means (Wing, Weight, Culmen y Hallux), sin usar Species, que es la variable que se quiere recuperar. Como las variables están en unidades distintas, el agrupamiento por distancias quedaría dominado por el peso y apenas contarían el pico o la garra. Por eso se estandariza cada variable:
+
+$$z_{ij} = \frac{x_{ij} - \bar{x}_{j}}{s_{j}}$$
+donde $\bar{x}_{j}$ es la media y $s_{j}$ la desviación típica de cada variable. Así todas quedan con media 0 y desviación típica 1. A partir de ellas se calcula la matriz de distancias, que se reutilizará en las siluetas.
+
+
+```{r escalado}
+library(cluster)
+library(fpc)
+set.seed(123)
+
+# 1. Escalado: cada variable queda con media 0 y desviacion 1
+Hawks_esc <- scale(Hawks_k_means)
+
+# 2. Matriz de distancias euclideas sobre las variables escaladas
+# Se calcula una sola vez y se reutiliza en las siluetas
+d <- dist(Hawks_esc)
+
+# Comprobacion de que el escalado ha funcionado
+summary(Hawks_esc)
+
+# 3. Grafico: las 4 variables juntas, antes y despues
+# Si el escalado funciona, antes el peso debe aplastar a las demas
+# y despues las cuatro deben estar en la misma escala
+op <- par(mfrow = c(1, 2), mar = c(5, 4, 3, 1))
+boxplot(Hawks_k_means, main = "Antes: el peso domina",
+        col = "lightblue", las = 2)
+boxplot(as.data.frame(Hawks_esc), main = "Despues: todas pesan igual",
+        col = "lightgreen", las = 2)
+par(op)
+
+```
+
+El gráfico lo muestra. Antes, el peso llega hasta 2000 y comprime a las demás, mientras que el pico y la garra quedan como una línea pegada al cero. Eso implica que, sin escalar, el clustering sería en la práctica un clustering solo por peso. Después, las cuatro quedan entre -2,9 y 2,7, ninguna domina ya por su escala, lo que implica que cada medida puede aportar por igual a separar especies.
+
+Lo importante es la garra: su máximo pasa de 17,80 a 3,52 y su mínimo de -0,95 a -1,89. Ya no hay un valor despegado del resto. Eso implica que la desviación típica ya no está inflada por un extremo y que la limpieza ha funcionado. Si el escalado se hubiera hecho sobre el conjunto con atípicos, ese halcón seguiría dominando las distancias. A partir de aquí las distancias son comparables y se puede buscar el número óptimo de grupos sin que un solo halcón distorsione el resultado.
+
+## SILUETAS MEDIAS
+
+A partir de las variables escaladas se calcula la matriz de distancias, que contiene la distancia euclídea entre cada pareja de halcones:
+
+$$d(x, y) = \sqrt{\sum_{j=1}^{4} (z_{xj} - z_{yj})^{2}}$$
+La fórmula compara dos halcones en las 4 variables a la vez: resta en cada variable, eleva al cuadrado para que las diferencias grandes pesen más y no se cancelen, suma las 4 y hace la raíz para volver a desviaciones típicas. Como las variables están escaladas, cada una aporta por igual.
+
+Son 405.450 distancias. El mínimo es 0,01: hay halcones casi idénticos. La mediana es 1,75: esa es la distancia de la pareja típica. La media es 2,25, más alta que la mediana, porque unas pocas parejas están muchísimo más lejos y tiran de la media hacia arriba. Son las parejas que comparan un halcón muy pequeño con uno muy grande. El caso extremo es 7,39: el halcón más pequeño y el más grande quedan a 7,39 desviaciones típicas, una separación enorme.
+
+```{r distancia}
+# No se imprime la matriz entera, solo su resumen
+length(d) # numero de distancias entre parejas
+summary(as.vector(d))
+```
+
+Para cada halcón se compara su distancia media a su propio grupo, $a(i)$, con su distancia media al grupo vecino más cercano, $b(i)$:
+
+
+
+$$s(i) = \frac{b(i) - a(i)}{\max\{a(i), b(i)\}}$$
+Si $s(i)$ está cerca de 1, el halcón está mucho más cerca de los de su grupo que de los del vecino, si está cerca de 0 queda justo en la frontera entre ambos, y si es negativo está en realidad más cerca del grupo vecino que del suyo.
+
+```{r silueta_media}
+sil_medias <- sapply(2:10, function(k) {
+  fit <- kmeans(Hawks_esc, centers = k, nstart = 25)
+  mean(silhouette(fit$cluster, d)[, 3])
+})
+
+plot(2:10, sil_medias, type = "o", col = "blue", pch = 0,
+     xlab = "Número de clusters", ylab = "Silueta media")
+
+k_silueta <- (2:10)[which.max(sil_medias)]
+cat("k óptimo según silueta media:", k_silueta, "\n")
+```
+El resultado deja ver dos conjuntos de tamaño muy separados, pequeños frente a grandes, con una separación tan limpia que la silueta llega a 0,78 con 2 grupos. La división en tres sigue siendo defendible, porque solo baja a 0,71: el tercer grupo se solapa más pero no desaparece. A partir de 4 grupos, en cambio, cae a 0,49 y se estanca entre 0,38 y 0,49: añadir grupos ya no descubre estructura nueva, solo rompe a la fuerza un grupo real.
+
+Por eso el óptimo según este criterio es $k = 2$, pero eso no quiere decir que haya 2 especies. Con estas 4 medidas, hay una tercera especie intermedia que se parece mucho a otra y no consigue formar un grupo propio, queda "absorbida" entre los dos grandes. Seguir solo este criterio la haría desaparecer, por eso hay que probar $k = 3$ aunque puntúe un poco peor.
+
+
+## MÉTODO DEL CODO
+
+Después de la silueta, un segundo criterio que mira lo mismo desde otro ángulo: cuánto se compactan los grupos al añadir un grupo más.
+
+Para cada número de grupos se calcula la suma de distancias cuadradas de cada halcón a su centroide:
+
+$$WSS = \sum_{k=1}^{K} \sum_{i \in C_k} ||x_i - \mu_k||^2$$
+
+$WSS$ suma, para cada uno de los $K$ grupos que se están probando, y para cada halcón $i$ que cae en el grupo $C_k$, la distancia al cuadrado $||x_i - \mu_k||^2$ entre ese halcón $x_i$, con sus 4 medidas ya escaladas, y el centroide $\mu_k$ de su grupo, que es la media de esas 4 medidas en ese grupo. Cuanto menor es $WSS$, más compactos son los grupos.
+
+```{r elbow}
+wss <- sapply(2:10, function(k) {
+  kmeans(Hawks_esc, centers = k, nstart = 25)$tot.withinss
+})
+
+plot(2:10, wss, type = "o", col = "blue", pch = 0,
+     xlab = "Número de clusters", ylab = "tot.withinss")
+```
+
+La caída es muy fuerte de 2 a 4, de 450 a 220: los primeros grupos recogen la separación real entre pequeños y grandes. A partir de 4 la curva se aplana, de 220 a 130: añadir grupos ya no descubre estructura nueva, solo rompe un grupo real. El codo está en torno a 3-4.
+
+
+## KMEANSRUNS
+
+Hasta aquí la silueta y el codo se han calculado con k-means sobre los datos escalados, con 25 repeticiones por cada número de grupos que se prueba. El problema es que esas 25 repeticiones se quedan con la mejor agrupación según la suma dentro de los grupos, y esa suma siempre mejora al añadir grupos. Por eso un resultado de 2 o 3 grupos podría ser solo el efecto de elegir por esa suma, no la estructura real.
+
+La función `kmeansruns` repite k-means varias veces para cada número de grupos que se prueba y se queda con la mejor agrupación según el criterio que se elija, en este caso la silueta o el índice de Calinski-Harabasz, no según la suma dentro de los grupos. Así el resultado deja de depender de un criterio que siempre premia más grupos y es más estable.
+
+Se prueba de 2 a 10 grupos, porque la silueta no está definida para un solo grupo. Se prueban dos criterios: la silueta media y el índice de Calinski-Harabasz.
+
+```{r kmeansruns_asw}
+fit_asw <- kmeansruns(Hawks_esc, krange = 2:10, criterion = "asw", runs = 25)
+fit_asw$bestk
+
+plot(2:10, fit_asw$crit[2:10], type = "o", col = "blue", pch = 0,
+     xlab = "Número de clusters", ylab = "Criterio silueta media")
+```
+
+El resultado confirma lo ya visto: con 2 grupos la silueta es 0,75, con 3 baja solo a 0,70, con 4 cae a 0,49 y después se queda entre 0,39 y 0,49. La división en dos sigue siendo la más limpia, la de tres se mantiene defendible y a partir de cuatro ya no se gana nada.
+
+Al repetir el algoritmo y quedarse con la mejor agrupación para cada número de grupos que se prueba, la conclusión no cambia. Eso deja ver que la separación en dos no era mala suerte en la inicialización, sino la estructura real de los datos.
+
+
+
+```{r kmeansruns_ch}
+fit_ch <- kmeansruns(Hawks_esc, krange = 2:10, criterion = "ch", runs = 25)
+fit_ch$bestk
+
+plot(2:10, fit_ch$crit[2:10], type = "o", col = "blue", pch = 0,
+     xlab = "Número de clusters", ylab = "Criterio Calinski-Harabasz")
+```
+
+La silueta mira cada halcón por separado y el codo solo mira lo compactos que son los grupos. El índice de Calinski-Harabasz mira las dos cosas a la vez: cuánto se separan los grupos entre sí frente a cuánto se dispersan por dentro, y se calcula como $$CH = \frac{B / (K - 1)}{W / (n - K)}$$ donde $B$ es la dispersión entre grupos, $W$ es la dispersión dentro de los grupos, $K$ es el número de grupos que se prueba y $n$ es el número de halcones.
+
+
+
+Observando el gráfico podemos decir que hay dos conjuntos de tamaño muy separados, pequeños frente a grandes, y que esa es la división más limpia, con un valor en torno a 5900. Con tres grupos la separación sigue siendo buena, 4500, porque el tercer conjunto existe pero se solapa mucho con otro. A partir de ahí, añadir grupos solo parte a la fuerza un conjunto real de halcones en trozos más pequeños, sin descubrir una separación nueva, por eso el índice cae hasta 2800 con 10 grupos y no hay ningún pico en 3.
+
+## DECISIÓN DEL NÚMERO DE ÓPTIMO DE CLUSTERS
+
+Los tres criterios coinciden en que la división más limpia de las rapaces es en dos conjuntos de tamaño muy separados, pequeños frente a grandes: la silueta llega a 0,78 con 2 grupos y a 0,71 con 3, el índice de Calinski-Harabasz alcanza 5900 con 2 y baja a 4500 con 3, y el codo se sitúa en torno a 3-4. Se elige 3 como compromiso razonable: con 2 grupos la tercera especie, intermedia y muy parecida a otra, quedaría absorbida y desaparecería del análisis, y con 4 grupos en adelante la separación ya no mejora y solo se fragmenta un grupo real. Con 3 grupos se mantiene una separación buena y se recupera la estructura biológica que los criterios puramente estadísticos penalizan por el solapamiento.
+
+## K-MEANS
+
+Evaluaremos que indicador es el mejor para diferenciar a las subespecies. Comparamos visualmente los campos dos a dos, con el valor real que sabemos está guardado en el campo “species” del dataset original.
+
+```{r kmeans-par12}
+set.seed(123)
+kmeans_hawks <- kmeans(Hawks_esc, centers = 3, nstart = 50)
+
+# Gráficos lado a lado
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+plot(Hawks_k_means[, c("Wing", "Weight")], col = kmeans_hawks$cluster,
+     main = "K-means", xlab = "Longitud del ala (mm)", ylab = "Peso (g)")
+legend("topright", legend = paste("Grupo", 1:3), col = 1:3, pch = 1, title = "Grupos")
+plot(Hawks_k_means[, c("Wing", "Weight")], col = as.integer(as.factor(Especie_k)),
+     main = "Especie real", xlab = "Longitud del ala (mm)", ylab = "Peso (g)")
+legend("topright", legend = levels(as.factor(Especie_k)), col = 1:3, pch = 1, title = "Especie")
+par(mfrow = c(1, 1))
+
+# Tabla + acierto
+tabla <- table(Grupo = kmeans_hawks$cluster, Especie_real = Especie_k)
+print(tabla)
+
+acierto <- sum(apply(tabla, 1, max)) / sum(tabla) * 100
+cat("Porcentaje de acierto:", round(acierto, 1), "%\n")
+
+```
+
+En la gráfica de ala y peso se ve que k-means ya recupera la estructura real de las rapaces: el grupo grande queda aislado y los dos grupos pequeños, que se pensaba que se solaparían, quedan también separados, lo que quiere decir que con solo estas dos medidas ya se distinguen las tres especies y que la confusión entre las dos pequeñas, aunque existe en la zona donde se tocan, no impide ver los tres conjuntos.
+
+
+```{r}
+set.seed(123)
+kmeans_hawks <- kmeans(Hawks_esc, centers = 3, nstart = 50)
+
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+plot(Hawks_k_means[, c("Weight", "Culmen")], col = kmeans_hawks$cluster,
+     main = "K-means", xlab = "Peso (g)", ylab = "Longitud del pico (mm)")
+legend("topright", legend = paste("Grupo", 1:3), col = 1:3, pch = 1, title = "Grupos")
+plot(Hawks_k_means[, c("Weight", "Culmen")], col = as.integer(as.factor(Especie_k)),
+     main = "Especie real", xlab = "Peso (g)", ylab = "Longitud del pico (mm)")
+legend("topright", legend = levels(as.factor(Especie_k)), col = 1:3, pch = 1, title = "Especie")
+par(mfrow = c(1, 1))
+
+
+```
+
+En la gráfica de peso y pico se ve que k-means también recupera la estructura real de las rapaces: el grupo grande queda aislado arriba a la derecha y los dos grupos pequeños quedan abajo a la izquierda, muy juntos pero separados, lo que quiere decir que el pico ayuda a distinguir a las rapaces pequeñas donde el ala y el peso se solapaban, y que con peso y pico ya se distinguen las tres especies sin que la confusión entre las dos pequeñas impida ver los tres conjuntos.
+
+
+```{r}
+plot(Hawks_k_means[, c("Wing", "Culmen")], col = kmeans_hawks$cluster,
+     main = "Clasificación k-means",
+     xlab = "Longitud del ala (mm)", ylab = "Longitud del pico (mm)")
+legend("topright", legend = paste("Grupo", 1:3), col = 1:3, pch = 1, title = "Grupos")
+```
+
+En la gráfica de ala y pico se ve que k-means también recupera la estructura real de las rapaces: el grupo grande queda aislado arriba a la derecha y los dos grupos pequeños quedan abajo a la izquierda, muy juntos pero separados, lo que quiere decir que con solo ala y pico ya se distinguen las tres especies y que el pico ayuda a separar a las dos pequeñas donde el ala sola no bastaba.
+
+
+
+```{r kmeans-par14-real}
+plot(Hawks_k_means[, c("Wing", "Hallux")], col = as.integer(as.factor(Especie_k)),
+     main = "Especie real",
+     xlab = "Longitud del ala (mm)", ylab = "Longitud de la garra (mm)")
+legend("topright", legend = levels(as.factor(Especie_k)), col = 1:3, pch = 1, title = "Especie")
+```
+
+En la gráfica real de ala y garra se ven tres nubes: una pequeña abajo a la izquierda, una intermedia en el centro y una grande a la derecha, cada una dominada por una especie, lo que quiere decir que con solo ala y garra ya se distinguen las tres especies y que la garra ayuda a separar la nube pequeña de la intermedia donde el ala sola las acercaba.
+
+
+Una vez aplicado k-means con $k = 3$, se evalúa si esos grupos están bien formados. Para eso se usa la silueta media, ya vista para elegir $k$: compara para cada halcón su distancia a su propio grupo con su distancia al grupo vecino más cercano. Si está cerca de 1, está bien asignado. Si está cerca de 0, está en la frontera.
+
+```{r kmeans-silueta-k}
+library(cluster)
+grupo <- factor(kmeans_hawks$cluster)
+colores <- 1:3                      # mismos colores en todos los gráficos
+vars <- names(Hawks_k_means)
+sil <- silhouette(kmeans_hawks$cluster, d)
+tabla <- table(Grupo = grupo, Especie = Especie_k)
+
+# 1. Resumen de cada clúster
+resumen <- data.frame(
+  Grupo     = levels(grupo),
+  Especie   = colnames(tabla)[apply(tabla, 1, which.max)],
+  n         = as.vector(table(grupo)),
+  Pct       = round(100 * as.vector(prop.table(table(grupo))), 1),
+  Pureza    = round(100 * apply(tabla, 1, max) / rowSums(tabla), 1),
+  Silueta   = round(as.vector(tapply(sil[, 3], sil[, 1], mean)), 2)
+)
+knitr::kable(resumen, row.names = FALSE, caption = "Resumen por clúster")
+
+# 2. Rapaz media: media (desviación típica) en unidades originales
+perfil <- sapply(split(Hawks_k_means, grupo), function(g)
+  sprintf("%.1f (%.1f)", colMeans(g), sapply(g, sd)))
+rownames(perfil) <- vars
+colnames(perfil) <- paste("Grupo", levels(grupo))
+knitr::kable(perfil, caption = "Media (desviación típica)")
+
+# 3. Perfil estandarizado
+centros <- kmeans_hawks$centers
+etiquetas <- paste0("Grupo ", resumen$Grupo, " (", resumen$Especie, ")")
+matplot(t(centros), type = "b", pch = 19, lty = 1, col = colores, xaxt = "n",
+        xlab = "", ylab = "Desviaciones típicas respecto a la media",
+        main = "Perfil de cada clúster")
+axis(1, at = seq_along(vars), labels = vars)
+abline(h = 0, lty = 2)
+legend("right", etiquetas, col = colores, lty = 1, pch = 19, bty = "n")
+
+# 4. Ave real más cercana al centro de cada grupo
+idx <- sapply(1:3, function(g)
+  which.min(rowSums(sweep(Hawks_esc, 2, centros[g, ])^2)))
+knitr::kable(data.frame(Grupo = 1:3, Hawks_k_means[idx, ],
+                        Especie = Especie_k[idx]),
+             row.names = FALSE, caption = "Ave más representativa")
+
+# 5. Calidad del agrupamiento
+plot(sil, col = colores, border = NA, main = "Silueta (k = 3)")
+abline(v = mean(sil[, 3]), lty = 2)
+cat("Silueta media:", round(mean(sil[, 3]), 3), "\n")
+cat("Varianza explicada (%):",
+    round(100 * kmeans_hawks$betweenss / kmeans_hawks$totss, 1), "\n")
+
+# 6. Distribución de cada variable por clúster
+op <- par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
+for (v in vars)
+  boxplot(Hawks_k_means[[v]] ~ grupo, col = colores + 1 - 1, main = v,
+          xlab = "Grupo", ylab = v, medcol = "white")
+par(op)
+
+```
+
+Las tres rapaces que reconoce el agrupamiento
+
+El agrupamiento tiene una silueta media de 0,707 y explica el 91,1 % de la variabilidad de las cuatro medidas escaladas. La separación se basa sobre todo en el tamaño corporal.
+
+Gavilán americano (grupo 2): la rapaz pequeña. Reúne 253 aves (28,1 %), y el 99,6 % son de esta especie. Su ave media tiene 183 mm de ala, pesa 141 g y mide 11,3 mm de pico y 13,2 mm de garra. Es un perfil ligero y homogéneo (silueta 0,74), propio de un ave ágil, especializada sobre todo en cazar pájaros pequeños.
+
+Gavilán de Cooper (grupo 1): la rapaz intermedia. Reúne 73 aves (8,1 %), con un 90,4 % de esta especie. Tiene de media 238 mm de ala, 416 g, 17,5 mm de pico y 22,2 mm de garra, y puede capturar presas mayores, como aves medianas y pequeños mamíferos. Es el grupo menos compacto (0,48), con un peso muy variable.
+
+Ratonero de cola roja (grupo 3): la rapaz grande. Reúne 575 aves (63,8 %), y el 99,3 % son de esta especie. Alcanza de media 384 mm de ala, 1094 g, 27,0 mm de pico y 30,9 mm de garra. Su gran envergadura y robustez encajan con una rapaz planeadora que caza principalmente mamíferos.
+
+Implicaciones
+
+En los dos gavilanes, las hembras suelen ser bastante más grandes que los machos. Esto podría explicar parte de la variabilidad y de la proximidad entre grupos, aunque aquí no se ha comprobado, y el sexo falta en muchas aves.
+
+Para el anillamiento, estos perfiles sirven como referencia: el tamaño orienta bien la identificación, pero en las aves intermedias conviene revisar también el plumaje y la forma de la cola. Las medidas incoherentes, como un ala de unos 40 mm, deberían verificarse. Los resultados describen las aves capturadas en Iowa y las descripciones de alimentación y vuelo proceden del conocimiento general sobre estas especies, no de estos datos.
+
+## DBSCAN
+
+K-means obliga a cada halcón a entrar en un grupo y supone grupos redondos. Eso es un problema si en realidad hay halcones que no encajan en ningún grupo. Por eso ahora se prueba DBSCAN, que no obliga a nadie: agrupa por densidad y deja fuera lo que no encaja.
+
+Para cada halcón $p$, se define su vecindad de radio `eps` como:
+
+$$N_{eps}(p) = \{q : dist(p, q) \leq eps\}$$
+
+Es decir, todos los halcones $q$ que están a una distancia menor o igual que `eps` de $p$. `eps` es el radio. `MinPts` es el número mínimo de vecinos para ser núcleo.
+
+Un halcón $p$ es núcleo si:
+
+$$|N_{eps}(p)| \geq MinPts$$
+Los núcleos vecinos se unen, junto con sus bordes, para formar un grupo. Así, a diferencia de k-means, DBSCAN no necesita fijar de antemano el número de grupos, admite formas no esféricas y separa las observaciones aisladas.
+
+Se exige un mínimo de 10 aves en la vecindad para considerar núcleo a una rapaz y se prueban radios entre 0,1 y 0,5 sobre las variables escaladas. Para cada radio se calcula la silueta media de las aves asignadas, excluido el ruido, siempre que haya al menos dos grupos. Como antes, valores próximos a 1 indican una buena asignación; próximos a 0, aves en la frontera; y negativos, una posible asignación errónea. La silueta debe valorarse junto con el número de grupos y el porcentaje de ruido, ya que descartar muchas aves puede elevarla artificialmente.
+
+```{r}
+library(cluster)
+library(fpc)
+
+eps_range <- seq(0.1, 0.5, by = 0.1)
+modelos <- lapply(eps_range, function(e)
+  fpc::dbscan(Hawks_esc, eps = e, MinPts = 10))
+
+# 1. Resumen por radio (silueta sin el ruido)
+res_db <- do.call(rbind, lapply(seq_along(eps_range), function(i) {
+  g <- modelos[[i]]$cluster
+  ok <- g > 0
+  k <- length(unique(g[ok]))
+  s <- if (k >= 2)
+    mean(silhouette(g[ok], dist(Hawks_esc[ok, ]))[, 3]) else NA
+  data.frame(eps = eps_range[i], grupos = k,
+             ruido_pct = round(100 * mean(!ok), 1),
+             silueta = round(s, 3))
+}))
+knitr::kable(res_db, caption = "DBSCAN según el radio")
+
+# 2. Evolución de grupos, ruido y silueta
+op <- par(mfrow = c(1, 3), mar = c(4, 4, 3, 1))
+plot(res_db$eps, res_db$grupos, type = "b", pch = 19,
+     xlab = "eps", ylab = "Número", main = "Grupos")
+plot(res_db$eps, res_db$ruido_pct, type = "b", pch = 19, col = "red",
+     xlab = "eps", ylab = "%", main = "Ruido")
+plot(res_db$eps, res_db$silueta, type = "b", pch = 19, col = "blue",
+     xlab = "eps", ylab = "Silueta", main = "Silueta sin ruido")
+par(op)
+
+# 3. Dispersión para cada radio (cruz gris = ruido)
+op <- par(mfrow = c(2, 3), mar = c(4, 4, 2, 1))
+for (i in seq_along(eps_range)) {
+  g <- modelos[[i]]$cluster
+  plot(Hawks_k_means$Wing, Hawks_k_means$Weight,
+       col = ifelse(g == 0, "grey60", g + 1),
+       pch = ifelse(g == 0, 4, 19), cex = 0.6,
+       main = paste("eps =", eps_range[i]),
+       xlab = "Ala (mm)", ylab = "Peso (g)")
+}
+plot(Hawks_k_means$Wing, Hawks_k_means$Weight,
+     col = as.integer(factor(Especie_k)) + 1, pch = 19, cex = 0.6,
+     main = "Especie real", xlab = "Ala (mm)", ylab = "Peso (g)")
+legend("topleft", levels(factor(Especie_k)), col = 2:4, pch = 19, bty = "n")
+par(op)
+
+# 4. Grupos frente a especie en cada radio
+for (i in seq_along(eps_range)) {
+  cat("\neps =", eps_range[i], "(grupo 0 = ruido)\n")
+  print(table(Grupo = modelos[[i]]$cluster, Especie = Especie_k))
+}
+  
+```
+Interpretación de DBSCAN
+
+El radio cambia mucho el resultado. Con 0,1 la exigencia de densidad es excesiva: el 72,5 % de las aves queda como ruido, incluidos todos los gavilanes de Cooper, así que su silueta de 0,734 no es representativa.
+
+Con 0,2 y 0,3 aparecen cinco grupos. El ratonero de cola roja forma uno solo, pero el gavilán americano y el de Cooper se dividen en dos cada uno. Una posible explicación es la diferencia de tamaño entre machos y hembras, aunque no se ha comprobado.
+
+Con 0,4 y 0,5 se obtienen tres grupos que corresponden claramente a las tres especies. Se elige un radio de 0,5: deja menos ruido que 0,4 (4,3 % frente a 5,5 %) con una silueta casi igual (0,737 frente a 0,742).
+
+Con este radio, quedan en el grupo de su especie el 97,3 % de los gavilanes americanos, el 96,0 % de los ratoneros y el 81,4 % de los gavilanes de Cooper. Entre las aves asignadas, la coincidencia es del 99,5 %; sobre el total, del 95,2 %.
+
+El gavilán de Cooper vuelve a ser el más difícil: 12 de sus 70 ejemplares (17,1 %) quedan como ruido. Esto no significa que sean errores, sino que están en zonas poco densas, algo más probable en una especie con pocas aves y tamaños variados.
+
+Comparación con K-means
+Aspecto	K-means	DBSCAN (radio 0,5)
+Aves asignadas	100 %	95,7 %
+Silueta media	0,707	0,737 (sin ruido)
+CH recuperados	94,3 %	81,4 %
+RT recuperados	99,5 %	96,0 %
+SS recuperados	98,1 %	97,3 %
+
+DBSCAN no mejora claramente el agrupamiento: su silueta es algo mayor, pero se calcula sin las aves más difíciles. K-means recupera mejor las especies, mientras que DBSCAN es útil para señalar ejemplares atípicos que conviene revisar. En el anillamiento, esas aves serían las candidatas a repetir la medición o confirmar la identificación.
+
+## OPTICS
+
+K-means obliga a entrar en un grupo y DBSCAN obliga a elegir un `eps`. OPTICS evita eso: no fija un radio, ordena a los halcones por densidad y deja ver dónde hay valles densos y dónde hay saltos.
+
+OPTICS ordena los halcones por distancia de alcanzabilidad. Para un halcón $p$ y otro $q$:
+
+$$reachability(p, q) = \max(core\_dist(p), dist(p, q))$$
+
+Es decir, lo lejos que hay que ir para llegar de $p$ a $q$ pasando por su zona densa. Si $p$ está en una zona densa, su `core_dist` es pequeña.
+
+En el gráfico de alcanzabilidad, el eje X es ese orden y el eje Y es la distancia de alcanzabilidad. Un valle bajo y ancho es un grupo denso. Un pico alto es una separación entre grupos.
+
+XI corta ese gráfico donde hay una bajada o subida brusca. `xi = 0,09` significa que hace falta un cambio de pendiente de al menos un 9% para considerar que empieza o termina un grupo. Cuanto menor es `xi`, más estricto es el corte.
+
+```{r xi_aplicacion}
+library(dbscan)
+library(cluster)
+res_optics <- dbscan::optics(Hawks_esc, minPts = 10)
+plot(res_optics, main = "Alcanzabilidad (OPTICS)")
+```
+Las rapaces no forman un continuo: se agrupan por tamaños, con saltos claros entre ellas. Esto significa que unas pocas medidas ya dan una buena pista de qué ave tenemos delante.
+
+El grupo más grande, probablemente el ratonero de cola roja, es también el más variado, así que un ejemplar algo distinto no tiene por qué ser raro. En los grupos pequeños se intuyen subdivisiones, quizá entre machos y hembras. De confirmarse, no bastaría con describir una sola "rapaz media" por especie.
+
+Las aves que quedan aisladas merecen una segunda mirada: puede haber un error de medida o de anotación, o ser simplemente ejemplares poco comunes. En definitiva, el método ayuda a orientar y revisar, pero la última palabra sigue siendo de quien tiene el ave en la mano.
+
+```{r}
+valores_xi <- c(0.03, 0.05, 0.09, 0.12, 0.15)
+modelos_xi <- lapply(valores_xi, function(x) dbscan::extractXi(res_optics, xi = x))
+
+res_tabla <- do.call(rbind, lapply(seq_along(valores_xi), function(i) {
+  g <- modelos_xi[[i]]$cluster
+  ok <- g > 0
+  k <- length(unique(g[ok]))
+  s <- if (k >= 2)
+    mean(silhouette(g[ok], dist(Hawks_esc[ok, ]))[, 3]) else NA
+  data.frame(xi = valores_xi[i], grupos = k,
+             ruido_pct = round(100 * mean(!ok), 1),
+             silueta = round(s, 3))
+}))
+knitr::kable(res_tabla, caption = "OPTICS-Xi según xi")
+```
+
+Qué cambia al separar los grupos
+
+Al afinar demasiado (xi = 0,03), las rapaces se trocean en 12 grupos mal definidos, con una silueta de apenas 0,205. Esas divisiones no sirven para describir tipos de ave.
+
+Entre 0,05 y 0,15 el resultado es mucho más estable, con siluetas de 0,63 a 0,65, pero siguen saliendo entre 5 y 9 grupos, más que las tres especies. Esto apunta a que dentro de una misma especie conviven tamaños distintos, quizá por sexo, algo que habría que comprobar. Para quien anilla, un grupo no equivale necesariamente a una especie.
+
+Para interpretar, xi = 0,15 es la opción más manejable: reduce los grupos a cinco y apenas pierde calidad. Aun así, no mejora a K-means (0,707) ni a DBSCAN (0,737 sin ruido). OPTICS aporta más para explorar la variedad interna que para identificar la especie.
+
+Que no aparezca ruido no significa que no haya aves raras: aquí todas han quedado dentro de algún grupo, así que las medidas sospechosas siguen necesitando revisión.
+
+
+```{r}
+op <- par(mfrow = c(3, 2), mar = c(4, 4, 2, 1))
+for (i in seq_along(valores_xi))
+  hullplot(as.matrix(Hawks_k_means[, c("Wing", "Weight")]), modelos_xi[[i]],
+           main = paste("xi =", valores_xi[i]))
+plot(Hawks_k_means$Wing, Hawks_k_means$Weight,
+     col = as.integer(factor(Especie_k)) + 1, pch = 19, cex = 0.6,
+     main = "Especie real", xlab = "Wing", ylab = "Weight")
+legend("topleft", levels(factor(Especie_k)), col = 2:4, pch = 19, bty = "n")
+par(op)
+```
+Qué cambia al separar los grupos
+
+Al afinar demasiado (xi = 0,03), las rapaces se trocean en 12 grupos mal definidos, con una silueta de apenas 0,205. Esas divisiones no sirven para describir tipos de ave.
+
+Entre 0,05 y 0,15 el resultado es mucho más estable, con siluetas de 0,63 a 0,65, pero siguen saliendo entre 5 y 9 grupos, más que las tres especies. Esto apunta a que dentro de una misma especie conviven tamaños distintos, quizá por sexo, algo que habría que comprobar. Para quien anilla, un grupo no equivale necesariamente a una especie.
+
+Para interpretar, xi = 0,09 es la opción más equilibrada. Conserva una de las siluetas más altas (0,647) y casi no mezcla a los ratoneros con los gavilanes de Cooper. Con 0,15 quedan menos grupos, pero más de la mitad de los Cooper se juntan con los ratoneros. Aun así, OPTICS no supera en silueta a K-means (0,707) ni a DBSCAN (0,737 sin ruido), y aporta sobre todo una mirada a la variedad interna.
+
+Que no aparezca ruido no significa que no haya aves raras: todas han quedado dentro de algún grupo, así que las medidas sospechosas siguen necesitando revisión.
+
+
+```{r}
+for (i in seq_along(valores_xi)) {
+  cat("\nxi =", valores_xi[i], "(grupo 0 = ruido)\n")
+  print(table(Grupo = modelos_xi[[i]]$cluster, Especie = Especie_k))
+}
+```
+
+
+Qué muestran las envolventes
+
+En todos los casos se aprecia un gran núcleo de aves grandes, que corresponde al ratonero de cola roja, separado de las pequeñas y medianas. Es la distinción más fiable: por tamaño, difícilmente se confundirá un ratonero típico con un gavilán.
+
+Entre los gavilanes la cosa es menos limpia. Con xi = 0,09, tanto el americano como el de Cooper se reparten principalmente en dos grupos, lo que sugiere dos tamaños dentro de cada especie. En el anillamiento convendría tenerlo presente y no esperar un único "gavilán medio".
+
+Las envolventes enormes no representan un tipo de rapaz. Se estiran para recoger ejemplares muy alejados, como aves grandes con poco peso o pesadas con alas muy cortas. Esas son justamente las que habría que volver a medir o revisar.
+
+En la práctica, OPTICS ayuda a descubrir la variedad dentro de cada especie, pero para identificarlas resulta más claro K-means.
+
+
+
+
+```{r}
+g <- dbscan::extractXi(res_optics, xi = 0.09)$cluster
+tab <- table(g, Especie_k)
+vars <- c("Wing", "Weight", "Culmen", "Hallux")
+
+# 1. Ave media de cada grupo
+perfil <- data.frame(
+  Grupo   = as.integer(rownames(tab)),
+  n       = as.vector(rowSums(tab)),
+  Especie = colnames(tab)[apply(tab, 1, which.max)],
+  Pureza  = round(100 * apply(tab, 1, max) / rowSums(tab), 1),
+  aggregate(Hawks_k_means[, vars], list(g), mean)[, -1]
+)
+perfil <- perfil[order(perfil$Weight), ]
+knitr::kable(perfil, digits = 1, row.names = FALSE,
+             caption = "Perfil medio por grupo (de menor a mayor peso)")
+
+# 2. Grupos intermedios principales (mayoría CH y al menos 10 aves)
+inter <- perfil$Grupo[perfil$Especie == "CH" & perfil$n >= 10]
+tipo <- rep(NA, length(g))
+tipo[Especie_k == "SS"] <- "SS"
+tipo[Especie_k == "RT"] <- "RT"
+for (i in inter) tipo[g == i] <- paste("Intermedio", i)
+tipo <- factor(tipo)
+
+# 3. Comparación con las otras especies
+op <- par(mfrow = c(2, 2), mar = c(6, 4, 2, 1))
+for (v in vars)
+  boxplot(Hawks_k_means[[v]] ~ tipo, main = v, xlab = "", ylab = v,
+          las = 2, col = "lightblue")
+par(op)
+
+# 4. Dispersión destacando las aves intermedias
+es_inter <- g %in% inter
+plot(Hawks_k_means$Wing, Hawks_k_means$Weight, col = "grey75", pch = 19,
+     cex = 0.5, xlab = "Ala (mm)", ylab = "Peso (g)",
+     main = "Aves intermedias")
+points(Hawks_k_means$Wing[es_inter], Hawks_k_means$Weight[es_inter],
+       col = match(g[es_inter], inter) + 1, pch = 19, cex = 0.7)
+legend("topleft", paste("Grupo", inter), col = seq_along(inter) + 1,
+       pch = 19, bty = "n")
+
+```
+Cómo son las aves intermedias
+
+No hay un único gavilán de Cooper "medio", sino dos tamaños bastante definidos: uno más ligero, de unos 334 g, y otro más grande, de unos 493 g. La diferencia se repite en el ala, el pico y la garra, así que no se trata solo de que unas aves estén más alimentadas que otras. Probablemente refleje la diferencia entre machos y hembras, aunque habría que confirmarlo con el sexo registrado.
+
+Esto cambia la forma de usar las referencias. Quien anilla no debería esperar que un Cooper se parezca a la media de toda la especie, porque esa media cae entre los dos tipos y no representa bien a ninguno. Es más útil preguntarse a cuál de los dos perfiles se acerca el ave.
+
+Ambos tipos quedan claramente lejos del ratonero típico, por lo que ahí la confusión es poco probable. La duda aparece más bien en el límite inferior, donde el Cooper pequeño se aproxima a los gavilanes americanos más grandes. En esos casos las medidas orientan, pero conviene confirmar con el plumaje y la forma de la cola.
+
+Por último, algunas aves se alejan mucho de lo esperable para su especie. Antes de considerarlas ejemplares excepcionales, lo prudente es descartar un error al medir o anotar. Así, el agrupamiento no solo ayuda a identificar rapaces, sino también a cuidar la calidad de los registros.
