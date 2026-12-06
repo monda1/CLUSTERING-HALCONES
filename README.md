@@ -98,61 +98,8 @@ Esto cambia cómo usar las referencias: **no hay un único gavilán de Cooper "m
 
 Hay pocas aves en la frontera entre grupos. Las que caen entre CH y RT o entre SS y CH son las que más riesgo tienen de identificarse mal en campo si solo se usan estas 4 medidas.
 
-## 6. Cómo reproducir
 
-### Requisitos
-
-- R (≥ 4.0)
-- RStudio / Quarto
-- Paquetes: `tidyverse`, `Stat2Data`, `cluster`, `factoextra`, `dbscan`, `mclust`, `naniar`, `ggplot2`
-
-```r
-install.packages(c("tidyverse", "Stat2Data", "cluster", "factoextra", "dbscan", "mclust", "naniar"))
-```
-
-### Ejecutar
-
-```bash
-# 1. Clona el repo
-git clone https://github.com/<tu-usuario>/clustering-halcones.git
-cd clustering-halcones
-
-# 2. Abre el cuaderno en RStudio
-# Cuaderno_de_Análisis.Rmd / .qmd
-
-# 3. Renderiza
-quarto render Cuaderno_de_Análisis.qmd
-# o en RStudio: Knit
-```
-
-El cuaderno está pensado para leerse de principio a fin: cada gráfico tiene su explicación y cada decisión (imputar, eliminar atípicos, estandarizar, elegir k) está justificada.
-
-## 7. Estructura del repo (sugerida)
-
-```
-clustering-halcones/
-├── README.md
-├── Cuaderno_de_Análisis.qmd      # Cuaderno completo (36 págs.)
-├── Cuaderno_de_Análisis.pdf      # Versión renderizada
-├── data/
-│   └── hawks.csv                 # Hawks de Stat2Data (si lo exportas)
-├── R/
-│   └── 01_limpieza.R
-│   └── 02_clustering.R
-└── figuras/
-    ├── pca.png
-    ├── kmeans_k3.png
-    └── dbscan.png
-```
-
-## 8. Limitaciones
-
-- Muestra de migración en Iowa, no aleatoria. No generalizar a toda la población.
-- `Sex` con 63 % de nulos: no se pudo confirmar la hipótesis de dimorfismo sexual en CH con estos datos.
-- Solo 70 CH originales: el grupo intermedio es el más inestable.
-- 4 medidas morfológicas no bastan para una identificación perfecta en campo; en la práctica se combinan con plumaje, comportamiento y localización.
-
-## 9. Qué demuestra este proyecto
+## 5. Qué demuestra este proyecto
 
 - Limpieza reproducible con justificación estadística (test de Little, Tukey).
 - Comparación honesta de 6 métodos de clustering, no solo K-Means.
